@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>마음 쉼터 (Mind Shelter) - 바이오피드백 웹앱</title>
+    <!-- Tailwind CSS 로드 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Noto Sans KR -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans KR', 'Inter', sans-serif;
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0f292a 100%);
+            color: #f8fafc;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* 심장 박동 애니메이션 */
+        @keyframes heartbeat {
+            0% { transform: scale(1); }
+            15% { transform: scale(1.25); }
+            30% { transform: scale(1); }
+            45% { transform: scale(1.15); }
+            60% { transform: scale(1); }
+            100% { transform: scale(1); }
+        }
+
+        .heart-beat {
+            animation: heartbeat 1s infinite;
+        }
+
+        /* 호흡 원형 애니메이션 */
+        .breathing-circle {
+            transition: transform 4s ease-in-out, background-color 2s ease, box-shadow 2s ease;
+        }
+
+        /* 글래스모피즘 카드 스타일 */
+        .glass-card {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        /* 커스텀 스크롤바 */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.5);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(94, 234, 212, 0.3);
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8 flex flex-col justify-between">
+
+    <!-- 상단 헤더 & 아두이노 연결 컨트롤 -->
+    <header class="max-w-6xl w-full mx-auto flex flex-col md:flex-row justify-between items-center gap-4 mb-6">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-2xl bg-teal-500/20 border border-teal-400/30 flex items-center justify-center text-teal-300">
+                <!-- 잎사귀/마음 아이콘 SVG -->
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
+                </svg>
+            </div>
+            <div>
+                <h1 class="text-xl md:text-2xl font-bold tracking-tight text-white">마음 쉼터 <span class="text-teal-400 text-sm font-normal">Mind Shelter</span></h1>
+                <p class="text-xs text-slate-400">아두이노 심박 센서 연동 바이오피드백 시스템</p>
+            </div>
+        </div>
+
+        <!-- 연결 상태 및 버튼 그룹 -->
+        <div class="flex flex-wrap items-center gap-2">
+            <!-- 상태 배지 -->
+            <div id="connectionBadge" class="px-3 py-1.5 rounded-full text-xs font-medium bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-2">
+                <span id="statusDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+                <span id="statusText">시뮬레이션 모드 실행 중</span>
+            </div>
+
+            <!-- 아두이노 연결 버튼 -->
+            <button id="connectBtn" class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-sm font-medium transition shadow-lg shadow-teal-900/50 flex items-center gap-2 cursor-pointer">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                </svg>
+                <span>아두이노 연결</span>
+            </button>
+
+            <!-- 아두이노 코드 보기 모달 버튼 -->
+            <button id="codeModalBtn" class="px-3 py-2 rounded-xl bg-slate-700/70 hover:bg-slate-600 text-slate-200 text-sm font-medium transition border border-slate-600 cursor-pointer">
+                아두이노 코드
+            </button>
+        </div>
+    </header>
+
+    <!-- 알림 메시지 박스 (alert() 대체용) -->
+    <div id="toastBox" class="fixed top-5 right-5 z-50 hidden transform transition-all duration-300">
+        <div class="glass-card border-l-4 border-teal-400 px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 max-w-sm">
+            <span id="toastIcon" class="text-teal-400 text-lg">ℹ️</span>
+            <p id="toastMessage" class="text-sm text-slate-100">메시지 내용</p>
+        </div>
+    </div>
+
+    <!-- 메인 대시보드 그리드 -->
+    <main class="max-w-6xl w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 my-auto">
+
+        <!-- 좌측 컬럼: 실시간 심박수 & 심전도 그래프 (7칸) -->
+        <div class="lg:col-span-7 flex flex-col gap-6">
+            
+            <!-- 심박수 및 스트레스 상태 카드 -->
+            <div class="glass-card rounded-3xl p-6 shadow-xl relative overflow-hidden">
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
+                    <div>
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">실시간 생체 신호</span>
+                        <h2 class="text-lg font-bold text-white mt-0.5">심박수 및 스트레스 지수</h2>
+                    </div>
+                    <!-- 스트레스 상태 뱃지 -->
+                    <div id="stressLevelBadge" class="px-4 py-1.5 rounded-2xl text-sm font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                        🌿 평온한 상태
+                    </div>
+                </div>
+
+                <!-- BPM 대형 숫자 및 게이지 -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-6 items-center mb-6">
+                    <div class="flex items-center gap-4 bg-slate-900/50 p-4 rounded-2xl border border-slate-800">
+                        <div id="heartIcon" class="w-14 h-14 rounded-2xl bg-rose-500/20 flex items-center justify-center text-rose-500 heart-beat">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" viewBox="0 0 20 20" fill="currentColor">
+                                <path fill-rule="evenodd" d="M3.172 5.172a4 4 0 015.656 0L10 6.343l1.172-1.171a4 4 0 115.656 5.656L10 17.657l-6.828-6.829a4 4 0 010-5.656z" clip-rule="evenodd" />
+                            </svg>
+                        </div>
+                        <div>
+                            <div class="flex items-baseline gap-1">
+                                <span id="bpmValue" class="text-4xl md:text-5xl font-bold text-white tracking-tight">72</span>
+                                <span class="text-sm font-medium text-slate-400">BPM</span>
+                            </div>
+                            <p id="bpmAdvice" class="text-xs text-slate-400 mt-1">안정적인 심장 박동입니다.</p>
+                        </div>
+                    </div>
+
+                    <!-- 스트레스 게이지 바 -->
+                    <div class="bg-slate-900/50 p-4 rounded-2xl border border-slate-800">
+                        <div class="flex justify-between text-xs mb-2">
+                            <span class="text-slate-400">긴장도 (Stress Level)</span>
+                            <span id="stressPercent" class="font-bold text-teal-300">25%</span>
+                        </div>
+                        <div class="w-full h-3 bg-slate-800 rounded-full overflow-hidden">
+                            <div id="stressBar" class="h-full bg-gradient-to-r from-teal-400 via-amber-400 to-rose-500 transition-all duration-500 rounded-full" style="width: 25%"></div>
+                        </div>
+                        <div class="flex justify-between text-[10px] text-slate-500 mt-2">
+                            <span>이완 (60)</span>
+                            <span>보통 (80)</span>
+                            <span>긴장 (100+)</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 실시간 심전도(ECG) 캔버스 -->
+                <div class="relative bg-slate-950/80 rounded-2xl p-3 border border-slate-800/80">
+                    <div class="flex justify-between items-center mb-1 px-1">
+                        <span class="text-[11px] text-teal-400/80 font-mono">LIVE ECG WAVEFORM</span>
+                        <span id="dataSourceLabel" class="text-[11px] text-slate-500">소스: 가상 시뮬레이터</span>
+                    </div>
+                    <div class="w-full h-36 relative">
+                        <canvas id="ecgCanvas" class="w-full h-full block rounded-xl"></canvas>
+                    </div>
+                </div>
+
+                <!-- 시뮬레이션 테스트 컨트롤러 (아두이노 미연결 시 활성화) -->
+                <div id="simControlPanel" class="mt-5 pt-4 border-t border-slate-700/50">
+                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                        <span class="text-xs text-slate-300 font-medium">🎛️ 시뮬레이션 테스트 (아두이노 없이 체험하기):</span>
+                        <div class="flex flex-wrap gap-2">
+                            <button onclick="setSimState('calm')" class="px-3 py-1 rounded-lg text-xs bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/30 transition cursor-pointer">
+                                명상/안정 (65 BPM)
+                            </button>
+                            <button onclick="setSimState('normal')" class="px-3 py-1 rounded-lg text-xs bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/30 transition cursor-pointer">
+                                일상/평온 (76 BPM)
+                            </button>
+                            <button onclick="setSimState('stress')" class="px-3 py-1 rounded-lg text-xs bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 transition cursor-pointer">
+                                시험/긴장 (112 BPM)
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 힐링 사운드 테라피 & 세션 요약 카드 -->
+            <div class="glass-card rounded-3xl p-6 shadow-xl grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
+                <div>
+                    <h3 class="text-base font-bold text-white flex items-center gap-2">
+                        <span>🎧</span> 백색소음 & 파도 소리
+                    </h3>
+                    <p class="text-xs text-slate-400 mt-1">심박수가 높을 때 자연의 소리로 마음을 진정시키세요.</p>
+                </div>
+                <div class="flex items-center justify-start sm:justify-end gap-3">
+                    <button id="soundToggleBtn" class="px-4 py-2.5 rounded-2xl bg-indigo-600/80 hover:bg-indigo-500 text-white text-sm font-medium transition flex items-center gap-2 shadow-lg cursor-pointer">
+                        <span id="soundIcon">🔇</span>
+                        <span id="soundBtnText">힐링 사운드 켜기</span>
+                    </button>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- 우측 컬럼: 4-7-8 호흡 가이드 바이오피드백 (5칸) -->
+        <div class="lg:col-span-5 flex flex-col">
+            <div class="glass-card rounded-3xl p-6 shadow-xl flex-1 flex flex-col justify-between items-center text-center relative overflow-hidden">
+                
+                <div class="w-full">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-teal-400">바이오피드백 훈련</span>
+                    <h2 class="text-xl font-bold text-white mt-1">4-7-8 심호흡 가이드</h2>
+                    <p class="text-xs text-slate-400 mt-1">원의 움직임에 맞춰 천천히 호흡하면 부교감 신경이 활성화됩니다.</p>
+                </div>
+
+                <!-- 호흡 애니메이션 영역 -->
+                <div class="relative w-64 h-64 my-6 flex items-center justify-center">
+                    <!-- 배경 가이드 링 -->
+                    <div class="absolute w-60 h-60 rounded-full border border-dashed border-slate-600/60"></div>
+                    <div class="absolute w-32 h-32 rounded-full border border-slate-700/60"></div>
+                    
+                    <!-- 확장/수축하는 메인 호흡 원 -->
+                    <div id="breathCircle" class="breathing-circle w-32 h-32 rounded-full bg-teal-500/30 border-2 border-teal-400 shadow-[0_0_40px_rgba(45,212,191,0.3)] flex flex-col items-center justify-center z-10">
+                        <span id="breathPhaseText" class="text-lg font-bold text-white">준비</span>
+                        <span id="breathTimerText" class="text-2xl font-mono font-bold text-teal-200 mt-0.5">--</span>
+                    </div>
+                </div>
+
+                <!-- 안내 문구 및 컨트롤 버튼 -->
+                <div class="w-full space-y-4">
+                    <div id="breathInstruction" class="bg-slate-900/60 py-3 px-4 rounded-2xl text-sm text-slate-200 border border-slate-800">
+                        아래 버튼을 눌러 심호흡 명상을 시작하세요.
+                    </div>
+
+                    <div class="flex gap-3 justify-center">
+                        <button id="breathToggleBtn" class="w-full py-3 px-6 rounded-2xl bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-400 hover:to-emerald-400 text-slate-950 font-bold text-sm transition shadow-lg shadow-teal-950/50 cursor-pointer">
+                            심호흡 가이드 시작하기
+                        </button>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+    </main>
+
+    <!-- 하단 푸터 -->
+    <footer class="max-w-6xl w-full mx-auto mt-6 text-center text-xs text-slate-500">
+        <p>소프트웨어와 생활 프로젝트 · Web Serial API 기반 아두이노 바이오피드백 웹앱</p>
+    </footer>
+
+    <!-- 아두이노 예제 코드 모달 -->
+    <div id="codeModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="glass-card max-w-2xl w-full rounded-3xl p-6 shadow-2xl border border-slate-700 max-h-[90vh] flex flex-col">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-lg font-bold text-white">아두이노(Arduino) 연동 예제 코드</h3>
+                <button id="closeModalBtn" class="text-slate-400 hover:text-white p-1 cursor-pointer">✕</button>
+            </div>
+            <p class="text-xs text-slate-300 mb-3">
+                아두이노의 <code class="text-teal-300">A0</code> 핀에 심박수 센서(Pulse Sensor)를 연결하고 아래 코드를 업로드하세요. 
+                시리얼 통신 속도(<code class="text-teal-300">9600</code>)로 BPM 숫자만 전송하면 이 웹앱과 즉시 연동됩니다.
+            </p>
+            <div class="bg-slate-950 rounded-2xl p-4 overflow-y-auto text-xs font-mono text-slate-300 border border-slate-800 flex-1">
+<pre id="arduinoCodeBlock">// [마음 쉼터] 아두이노 심박수 센서 예제 코드
+// 센서 연결: S(신호) -> A0, +(전원) -> 5V, -(접지) -> GND
+
+const int pulsePin = A0;
+int threshold = 550;       // 심장 박동 감지 임계값 (센서에 따라 500~600 조절)
+unsigned long lastBeatTime = 0;
+int bpm = 75;
+
+void setup() {
+  Serial.begin(9600);      // 웹앱과 통신하기 위한 시리얼 속도 설정
+  pinMode(13, OUTPUT);     // 내장 LED (심장 박동 시 깜빡임)
+}
+
+void loop() {
+  int signal = analogRead(pulsePin);
+
+  // 임계값을 넘고, 마지막 박동 후 300ms(최대 200BPM) 이상 지났을 때 박동으로 인정
+  if (signal > threshold && (millis() - lastBeatTime) > 300) {
+    unsigned long currentTime = millis();
+    unsigned long beatInterval = currentTime - lastBeatTime;
+    lastBeatTime = currentTime;
+
+    // 1분(60,000ms)을 박동 간격으로 나누어 BPM 계산
+    int calculatedBpm = 60000 / beatInterval;
+
+    // 정상 범위(45 ~ 180 BPM) 내의 값만 유효한 데이터로 전송
+    if (calculatedBpm >= 45 && calculatedBpm <= 180) {
+      bpm = calculatedBpm;
+      Serial.println(bpm); // 웹앱으로 BPM 숫자 전송
+    }
+    
+    digitalWrite(13, HIGH);
+  } else {
+    digitalWrite(13, LOW);
+  }
+
+  delay(20); // 50Hz 샘플링
+}</pre>
+            </div>
+            <div class="mt-4 flex justify-end gap-2">
+                <button id="copyCodeBtn" class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-medium transition cursor-pointer">
+                    코드 복사하기
+                </button>
+                <button id="closeModalBtn2" class="px-4 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-medium transition cursor-pointer">
+                    닫기
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * 마음 쉼터 (Mind Shelter) 메인 로직
+         * 1. 상태 관리 및 시뮬레이터
+         * 2. Web Serial API를 통한 아두이노 연동
+         * 3. 실시간 심전도(ECG) 파형 캔버스 렌더링
+         * 4. 4-7-8 심호흡 가이드 애니메이션
+         * 5. Web Audio API 기반 힐링 화이트/핑크 노이즈 생성
+         */
+
+        // --- 전역 상태 변수 ---
+        let currentBpm = 72;
+        let targetSimBpm = 72;
+        let isArduinoConnected = false;
+        let serialPort = null;
+        let serialReader = null;
+
+        // 호흡 가이드 상태
+        let isBreathingActive = false;
+        let breathTimeout = null;
+        let breathInterval = null;
+
+        // 사운드 상태
+        let audioCtx = null;
+        let isSoundPlaying = false;
+        let noiseNode = null;
+        let gainNode = null;
+
+        // DOM 요소 참조
+        const bpmValueEl = document.getElementById('bpmValue');
+        const bpmAdviceEl = document.getElementById('bpmAdvice');
+        const heartIconEl = document.getElementById('heartIcon');
+        const stressLevelBadgeEl = document.getElementById('stressLevelBadge');
+        const stressPercentEl = document.getElementById('stressPercent');
+        const stressBarEl = document.getElementById('stressBar');
+        const connectBtn = document.getElementById('connectBtn');
+        const connectionBadge = document.getElementById('connectionBadge');
+        const statusDot = document.getElementById('statusDot');
+        const statusText = document.getElementById('statusText');
+        const dataSourceLabel = document.getElementById('dataSourceLabel');
+        const simControlPanel = document.getElementById('simControlPanel');
+
+        // --- 1. 알림 메시지 (Toast) 유틸리티 ---
+        function showToast(message, icon = 'ℹ️') {
+            const toastBox = document.getElementById('toastBox');
+            const toastMessage = document.getElementById('toastMessage');
+            const toastIcon = document.getElementById('toastIcon');
+
+            toastMessage.textContent = message;
+            toastIcon.textContent = icon;
+            toastBox.classList.remove('hidden');
+
+            setTimeout(() => {
+                toastBox.classList.add('hidden');
+            }, 3500);
+        }
+
+        // --- 2. 심박수(BPM) 업데이트 및 스트레스 분석 ---
+        function updateBioMetrics(bpm) {
+            // 유효 범위 제한
+            bpm = Math.max(45, Math.min(180, Math.round(bpm)));
+            currentBpm = bpm;
+            bpmValueEl.textContent = bpm;
+
+            // 심장 아이콘 박동 속도 동기화
+            const beatDuration = (60 / bpm).toFixed(2);
+            heartIconEl.style.animationDuration = `${beatDuration}s`;
+
+            // 스트레스 지수 계산 (60 BPM -> 10%, 120 BPM -> 95%)
+            let stressScore = Math.round(((bpm - 55) / 65) * 100);
+            stressScore = Math.max(5, Math.min(100, stressScore));
+            stressPercentEl.textContent = `${stressScore}%`;
+            stressBarEl.style.width = `${stressScore}%`;
+
+            // 상태별 UI 피드백 변경
+            if (bpm < 75) {
+                stressLevelBadgeEl.className = "px-4 py-1.5 rounded-2xl text-sm font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30";
+                stressLevelBadgeEl.textContent = "🌿 매우 평온함";
+                bpmAdviceEl.textContent = "마음이 깊게 이완된 최적의 상태입니다.";
+            } else if (bpm < 95) {
+                stressLevelBadgeEl.className = "px-4 py-1.5 rounded-2xl text-sm font-bold bg-sky-500/20 text-sky-300 border border-sky-500/30";
+                stressLevelBadgeEl.textContent = "💧 일상적 안정";
+                bpmAdviceEl.textContent = "안정적인 심장 박동을 유지하고 있습니다.";
+            } else {
+                stressLevelBadgeEl.className = "px-4 py-1.5 rounded-2xl text-sm font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30 animate-pulse";
+                stressLevelBadgeEl.textContent = "🔥 긴장/스트레스 감지";
+                bpmAdviceEl.textContent = "심박수가 높습니다. 우측 4-7-8 심호흡을 시작해보세요!";
+            }
+        }
+
+        // 시뮬레이션 모드 상태 설정
+        function setSimState(mode) {
+            if (isArduinoConnected) {
+                showToast("아두이노가 연결되어 있어 실제 센서 값을 수신 중입니다.", "⚡");
+                return;
+            }
+            if (mode === 'calm') {
+                targetSimBpm = 64;
+                showToast("명상/안정 상태 시뮬레이션을 시작합니다.", "🌿");
+            } else if (mode === 'normal') {
+                targetSimBpm = 76;
+                showToast("일상/평온 상태 시뮬레이션을 시작합니다.", "💧");
+            } else if (mode === 'stress') {
+                targetSimBpm = 112;
+                showToast("긴장 상태 시뮬레이션! 심호흡 가이드를 실행해보세요.", "🔥");
+                if (!isBreathingActive) {
+                    startBreathingGuide();
+                }
+            }
+        }
+
+        // 시뮬레이터 자연스러운 미세 변동 루프
+        setInterval(() => {
+            if (!isArduinoConnected) {
+                // 목표 BPM으로 서서히 수렴하면서 ±2의 자연스러운 심박 변이(HRV) 추가
+                const diff = targetSimBpm - currentBpm;
+                const step = diff * 0.2;
+                const jitter = (Math.random() - 0.5) * 3;
+                updateBioMetrics(currentBpm + step + jitter);
+            }
+        }, 1000);
+
+        // --- 3. Web Serial API (아두이노 연결) ---
+        connectBtn.addEventListener('click', async () => {
+            if (isArduinoConnected) {
+                disconnectArduino();
+                return;
+            }
+
+            if (!("serial" in navigator)) {
+                showToast("이 브라우저는 Web Serial API를 지원하지 않습니다. 크롬(Chrome)이나 엣지(Edge)를 사용해주세요.", "⚠️");
+                return;
+            }
+
+            try {
+                // 사용자에게 시리얼 포트 선택창 표시
+                serialPort = await navigator.serial.requestPort();
+                await serialPort.open({ baudRate: 9600 });
+
+                isArduinoConnected = true;
+                updateConnectionUI(true);
+                showToast("아두이노와 성공적으로 연결되었습니다!", "✅");
+
+                // 데이터 읽기 시작
+                readSerialData();
+            } catch (error) {
+                console.error("아두이노 연결 오류:", error);
+                showToast("연결이 취소되었거나 포트를 열 수 없습니다.", "❌");
+            }
+        });
+
+        async function readSerialData() {
+            const textDecoder = new TextDecoderStream();
+            const readableStreamClosed = serialPort.readable.pipeTo(textDecoder.writable);
+            serialReader = textDecoder.readable.getReader();
+
+            let buffer = "";
+
+            try {
+                while (true) {
+                    const { value, done } = await serialReader.read();
+                    if (done) break;
+                    if (value) {
+                        buffer += value;
+                        const lines = buffer.split('\n');
+                        buffer = lines.pop(); // 마지막 미완성 줄은 버퍼에 유지
+
+                        for (const line of lines) {
+                            const cleaned = line.trim();
+                            // 숫자만 추출 (예: "BPM: 82" 또는 "82")
+                            const match = cleaned.match(/\d+/);
+                            if (match) {
+                                const parsedBpm = parseInt(match[0], 10);
+                                if (parsedBpm >= 40 && parsedBpm <= 200) {
+                                    updateBioMetrics(parsedBpm);
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (error) {
+                console.error("데이터 수신 오류:", error);
+            } finally {
+                serialReader.releaseLock();
+            }
+        }
+
+        async function disconnectArduino() {
+            try {
+                if (serialReader) {
+                    await serialReader.cancel();
+                }
+                if (serialPort) {
+                    await serialPort.close();
+                }
+            } catch (e) {
+                console.error(e);
+            }
+            isArduinoConnected = false;
+            serialPort = null;
+            updateConnectionUI(false);
+            showToast("아두이노 연결이 해제되어 시뮬레이션 모드로 전환됩니다.", "ℹ️");
+        }
+
+        function updateConnectionUI(connected) {
+            if (connected) {
+                connectionBadge.className = "px-3 py-1.5 rounded-full text-xs font-medium bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center gap-2";
+                statusDot.className = "w-2 h-2 rounded-full bg-emerald-400 animate-ping";
+                statusText.textContent = "아두이노 실시간 연결됨";
+                connectBtn.innerHTML = `<span>연결 해제</span>`;
+                connectBtn.className = "px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-medium transition shadow-lg cursor-pointer";
+                dataSourceLabel.textContent = "소스: 아두이노 센서 (9600 bps)";
+                simControlPanel.classList.add('opacity-40');
+            } else {
+                connectionBadge.className = "px-3 py-1.5 rounded-full text-xs font-medium bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-2";
+                statusDot.className = "w-2 h-2 rounded-full bg-amber-400 animate-pulse";
+                statusText.textContent = "시뮬레이션 모드 실행 중";
+                connectBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg><span>아두이노 연결</span>`;
+                connectBtn.className = "px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-sm font-medium transition shadow-lg shadow-teal-900/50 flex items-center gap-2 cursor-pointer";
+                dataSourceLabel.textContent = "소스: 가상 시뮬레이터";
+                simControlPanel.classList.remove('opacity-40');
+            }
+        }
+
+        // --- 4. 실시간 심전도(ECG) 파형 그리기 (Canvas) ---
+        const canvas = document.getElementById('ecgCanvas');
+        const ctx = canvas.getContext('2d');
+        let ecgData = [];
+        let phase = 0;
+
+        function resizeCanvas() {
+            const rect = canvas.parentElement.getBoundingClientRect();
+            canvas.width = rect.width;
+            canvas.height = rect.height;
+            ecgData = new Array(Math.floor(canvas.width / 2)).fill(canvas.height / 2);
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        function drawEcg() {
+            const width = canvas.width;
+            const height = canvas.height;
+            const midY = height / 2;
+
+            // 현재 BPM에 비례하여 파형 진행 속도 결정
+            const speed = (currentBpm / 60) * 0.12;
+            phase += speed;
+
+            // P-QRS-T 심전도 파형 수식 시뮬레이션
+            let yOffset = 0;
+            const cycle = phase % (Math.PI * 2);
+
+            if (cycle > 0.5 && cycle < 0.9) {
+                // P파 (작은 언덕)
+                yOffset = -Math.sin((cycle - 0.5) * Math.PI / 0.4) * (height * 0.12);
+            } else if (cycle >= 1.1 && cycle < 1.25) {
+                // Q파 (살짝 아래로)
+                yOffset = Math.sin((cycle - 1.1) * Math.PI / 0.15) * (height * 0.1);
+            } else if (cycle >= 1.25 && cycle < 1.45) {
+                // R파 (높고 뾰족한 피크)
+                yOffset = -Math.sin((cycle - 1.25) * Math.PI / 0.2) * (height * 0.42);
+            } else if (cycle >= 1.45 && cycle < 1.6) {
+                // S파 (깊게 아래로)
+                yOffset = Math.sin((cycle - 1.45) * Math.PI / 0.15) * (height * 0.18);
+            } else if (cycle >= 2.0 && cycle < 2.6) {
+                // T파 (완만한 회복 언덕)
+                yOffset = -Math.sin((cycle - 2.0) * Math.PI / 0.6) * (height * 0.16);
+            } else {
+                // 기저선 미세 노이즈
+                yOffset = (Math.random() - 0.5) * 2;
+            }
+
+            ecgData.push(midY + yOffset);
+            if (ecgData.length > width / 2) {
+                ecgData.shift();
+            }
+
+            // 배경 클리어 및 그리드 그리기
+            ctx.clearRect(0, 0, width, height);
+            
+            ctx.strokeStyle = 'rgba(45, 212, 191, 0.08)';
+            ctx.lineWidth = 1;
+            const gridSize = 20;
+            for (let x = 0; x < width; x += gridSize) {
+                ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke();
+            }
+            for (let y = 0; y < height; y += gridSize) {
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke();
+            }
+
+            // 심전도 선 그리기
+            ctx.beginPath();
+            ctx.strokeStyle = currentBpm > 95 ? '#fb7185' : '#2dd4bf'; // 긴장 시 붉은빛, 안정 시 민트빛
+            ctx.lineWidth = 2.5;
+            ctx.lineJoin = 'round';
+
+            for (let i = 0; i < ecgData.length; i++) {
+                const x = i * 2;
+                const y = ecgData[i];
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+
+            // 끝점 발광 포인트
+            const lastX = (ecgData.length - 1) * 2;
+            const lastY = ecgData[ecgData.length - 1];
+            ctx.beginPath();
+            ctx.arc(lastX, lastY, 4, 0, Math.PI * 2);
+            ctx.fillStyle = '#ffffff';
+            ctx.fill();
+
+            requestAnimationFrame(drawEcg);
+        }
+        drawEcg();
+
+        // --- 5. 4-7-8 심호흡 가이드 로직 ---
+        const breathCircle = document.getElementById('breathCircle');
+        const breathPhaseText = document.getElementById('breathPhaseText');
+        const breathTimerText = document.getElementById('breathTimerText');
+        const breathInstruction = document.getElementById('breathInstruction');
+        const breathToggleBtn = document.getElementById('breathToggleBtn');
+
+        breathToggleBtn.addEventListener('click', () => {
+            if (isBreathingActive) {
+                stopBreathingGuide();
+            } else {
+                startBreathingGuide();
+            }
+        });
+
+        function startBreathingGuide() {
+            isBreathingActive = true;
+            breathToggleBtn.textContent = "심호흡 가이드 중지";
+            breathToggleBtn.className = "w-full py-3 px-6 rounded-2xl bg-slate-700 hover:bg-slate-600 text-white font-bold text-sm transition cursor-pointer";
+            runBreathCycle();
+        }
+
+        function stopBreathingGuide() {
+            isBreathingActive = false;
+            clearTimeout(breathTimeout);
+            clearInterval(breathInterval);
+            breathToggleBtn.textContent = "심호흡 가이드 시작하기";
+            breathToggleBtn.className = "w-full py-3 px-6 rounded-2xl bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-400 hover:to-emerald-400 text-slate-950 font-bold text-sm transition shadow-lg shadow-teal-950/50 cursor-pointer";
+            
+            breathCircle.style.transition = "transform 1s ease";
+            breathCircle.style.transform = "scale(1)";
+            breathCircle.style.backgroundColor = "rgba(20, 184, 166, 0.3)";
+            breathPhaseText.textContent = "준비";
+            breathTimerText.textContent = "--";
+            breathInstruction.textContent = "버튼을 눌러 언제든 심호흡을 다시 시작할 수 있습니다.";
+        }
+
+        function runBreathCycle() {
+            if (!isBreathingActive) return;
+
+            // 1단계: 4초간 코로 들이마시기 (확장)
+            startCountdown(4, "들이마시기", "코로 천천히 숨을 깊게 들이마시세요 (4초)", 1.85, "rgba(45, 212, 191, 0.45)", 4);
+
+            breathTimeout = setTimeout(() => {
+                if (!isBreathingActive) return;
+                // 2단계: 7초간 숨 참기 (유지)
+                startCountdown(7, "숨 멈추기", "폐에 가득 찬 공기를 느끼며 잠시 멈추세요 (7초)", 1.85, "rgba(56, 189, 248, 0.45)", 1);
+
+                breathTimeout = setTimeout(() => {
+                    if (!isBreathingActive) return;
+                    // 3단계: 8초간 입으로 내쉬기 (수축)
+                    startCountdown(8, "내쉬기", "입으로 '후-' 소리를 내며 끝까지 비워내세요 (8초)", 1.0, "rgba(129, 140, 248, 0.35)", 8);
+
+                    // 시뮬레이션 모드일 경우 호흡 후 심박수가 점차 안정됨
+                    if (!isArduinoConnected && targetSimBpm > 68) {
+                        targetSimBpm = Math.max(66, targetSimBpm - 12);
+                    }
+
+                    breathTimeout = setTimeout(() => {
+                        if (isBreathingActive) runBreathCycle();
+                    }, 8000);
+                }, 7000);
+            }, 4000);
+        }
+
+        function startCountdown(seconds, phaseTitle, guideMsg, scale, bgColor, transitionSec) {
+            clearInterval(breathInterval);
+            let remaining = seconds;
+
+            breathPhaseText.textContent = phaseTitle;
+            breathTimerText.textContent = `${remaining}s`;
+            breathInstruction.textContent = guideMsg;
+
+            breathCircle.style.transition = `transform ${transitionSec}s ease-in-out, background-color 1.5s ease`;
+            breathCircle.style.transform = `scale(${scale})`;
+            breathCircle.style.backgroundColor = bgColor;
+
+            breathInterval = setInterval(() => {
+                remaining--;
+                if (remaining > 0) {
+                    breathTimerText.textContent = `${remaining}s`;
+                } else {
+                    clearInterval(breathInterval);
+                }
+            }, 1000);
+        }
+
+        // --- 6. Web Audio API 힐링 사운드 (부드러운 핑크 노이즈) ---
+        const soundToggleBtn = document.getElementById('soundToggleBtn');
+        const soundIcon = document.getElementById('soundIcon');
+        const soundBtnText = document.getElementById('soundBtnText');
+
+        soundToggleBtn.addEventListener('click', () => {
+            if (isSoundPlaying) {
+                stopHealingSound();
+            } else {
+                startHealingSound();
+            }
+        });
+
+        function startHealingSound() {
+            try {
+                if (!audioCtx) {
+                    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume();
+                }
+
+                // 2초 분량의 부드러운 핑크 노이즈(파도/빗소리 주파수) 버퍼 생성
+                const bufferSize = 2 * audioCtx.sampleRate;
+                const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+                const output = noiseBuffer.getChannelData(0);
+                let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+
+                for (let i = 0; i < bufferSize; i++) {
+                    const white = Math.random() * 2 - 1;
+                    b0 = 0.99886 * b0 + white * 0.0555179;
+                    b1 = 0.99332 * b1 + white * 0.0750759;
+                    b2 = 0.96900 * b2 + white * 0.1538520;
+                    b3 = 0.86650 * b3 + white * 0.3104856;
+                    b4 = 0.55000 * b4 + white * 0.5329522;
+                    b5 = -0.7616 * b5 - white * 0.0168980;
+                    output[i] = b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362;
+                    output[i] *= 0.04; // 볼륨 조절
+                    b6 = white * 0.115926;
+                }
+
+                noiseNode = audioCtx.createBufferSource();
+                noiseNode.buffer = noiseBuffer;
+                noiseNode.loop = true;
+
+                // 저역 통과 필터로 더욱 따뜻하고 먹먹한 파도 소리 연출
+                const filter = audioCtx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.value = 400;
+
+                gainNode = audioCtx.createGain();
+                gainNode.gain.setValueAtTime(0.01, audioCtx.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.6, audioCtx.currentTime + 1.5);
+
+                noiseNode.connect(filter);
+                filter.connect(gainNode);
+                gainNode.connect(audioCtx.destination);
+                noiseNode.start();
+
+                isSoundPlaying = true;
+                soundIcon.textContent = "🔊";
+                soundBtnText.textContent = "힐링 사운드 끄기";
+                soundToggleBtn.className = "px-4 py-2.5 rounded-2xl bg-teal-600 hover:bg-teal-500 text-white text-sm font-medium transition flex items-center gap-2 shadow-lg cursor-pointer";
+                showToast("잔잔한 파도 소리가 재생됩니다.", "🌊");
+            } catch (e) {
+                showToast("오디오를 재생할 수 없습니다.", "⚠️");
+            }
+        }
+
+        function stopHealingSound() {
+            if (noiseNode) {
+                noiseNode.stop();
+                noiseNode.disconnect();
+                noiseNode = null;
+            }
+            isSoundPlaying = false;
+            soundIcon.textContent = "🔇";
+            soundBtnText.textContent = "힐링 사운드 켜기";
+            soundToggleBtn.className = "px-4 py-2.5 rounded-2xl bg-indigo-600/80 hover:bg-indigo-500 text-white text-sm font-medium transition flex items-center gap-2 shadow-lg cursor-pointer";
+        }
+
+        // --- 7. 아두이노 코드 모달 & 복사 기능 ---
+        const codeModal = document.getElementById('codeModal');
+        const codeModalBtn = document.getElementById('codeModalBtn');
+        const closeModalBtn = document.getElementById('closeModalBtn');
+        const closeModalBtn2 = document.getElementById('closeModalBtn2');
+        const copyCodeBtn = document.getElementById('copyCodeBtn');
+
+        codeModalBtn.addEventListener('click', () => codeModal.classList.remove('hidden'));
+        closeModalBtn.addEventListener('click', () => codeModal.classList.add('hidden'));
+        closeModalBtn2.addEventListener('click', () => codeModal.classList.add('hidden'));
+
+        copyCodeBtn.addEventListener('click', () => {
+            const codeText = document.getElementById('arduinoCodeBlock').innerText;
+            const tempTextarea = document.createElement('textarea');
+            tempTextarea.value = codeText;
+            document.body.appendChild(tempTextarea);
+            tempTextarea.select();
+            document.execCommand('copy');
+            document.body.removeChild(tempTextarea);
+            showToast("아두이노 코드가 클립보드에 복사되었습니다!", "📋");
+        });
+    </script>
+</body>
+</html>
